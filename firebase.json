@@ -1,0 +1,7 @@
+{
+  "hosting": {
+    "site": "p20-3",
+    "public": ".",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "*.md", ".firebaserc"]
+  }
+}
