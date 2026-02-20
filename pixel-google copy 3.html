@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pixel Sort & Color - Balanced</title>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #121826;
+            --bg-light: #1f293d;
+            --accent: #f9d342;
+            --glass: rgba(255, 255, 255, 0.08);
+            --glass-border: rgba(255, 255, 255, 0.15);
+            --shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Fredoka', sans-serif; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body { background-color: var(--bg-dark); color: white; display: flex; justify-content: center; height: 100vh; overflow: hidden; 
+               background: linear-gradient(135deg, #1f293d, #121826); }
+        
+        #game-wrapper { width: 100%; max-width: 450px; height: 100%; position: relative; display: flex; flex-direction: column; box-shadow: var(--shadow); background: transparent; }
+
+        /* === МЕНЮ === */
+        #menu-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 200; display: flex; flex-direction: column; align-items: center; padding-top: 50px; overflow-y: auto; padding-bottom: 20px;
+                       background: rgba(18, 24, 38, 0.95); backdrop-filter: blur(10px); }
+        h1 { margin-bottom: 10px; color: var(--accent); font-size: 3rem; letter-spacing: 1px; }
+        #menu-stars { font-size: 1.5rem; margin-bottom: 30px; font-weight: 600; color: #eee; background: var(--glass); padding: 10px 20px; border-radius: 20px; border: 1px solid var(--glass-border); flex-shrink: 0; }
+        
+        #levels-container { display: flex; flex-direction: column; align-items: center; width: 100%; padding-bottom: 30px; }
+        
+        .level-btn { width: 85%; padding: 15px; margin: 8px 0; border-radius: 16px; background: linear-gradient(135deg, #3b82f6, #8b5cf6); text-align: center; font-size: 1.1rem; font-weight: 700; cursor: pointer; border: none; box-shadow: 0 4px 10px rgba(0,0,0,0.2); transition: transform 0.1s, filter 0.2s; color: white; position: relative; overflow: hidden; }
+        .level-btn:active:not(.locked) { transform: scale(0.97); filter: brightness(1.1); }
+        .level-btn.locked { background: linear-gradient(135deg, #374151, #1f2937); color: #9ca3af; cursor: not-allowed; box-shadow: none; }
+
+        /* === ИГРОВОЙ ЭКРАН === */
+        #game-screen { display: none; flex-direction: column; height: 100%; }
+        
+        #hud { height: 10%; padding: 0 25px; display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 1.3rem; 
+               background: var(--glass); backdrop-filter: blur(10px); border-bottom: 1px solid var(--glass-border); border-radius: 0 0 15px 15px; margin-bottom: 5px; }
+        .btn-menu { background: linear-gradient(135deg, #ef4444, #f97316); color: white; border: none; width: 45px; height: 45px; border-radius: 12px; font-size: 1.5rem; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.2); display: flex; justify-content: center; align-items: center; transition: transform 0.1s; }
+        .btn-menu:active { transform: scale(0.9); }
+        .stars { color: var(--accent); }
+
+        #canvas-area { height: 40%; display: flex; justify-content: center; align-items: center; padding: 15px; position: relative; background: rgba(0,0,0,0.1); border-bottom: 2px dashed rgba(255,255,255,0.1); }
+        #pixel-grid { display: grid; gap: 2px; width: 100%; height: 100%; max-width: 35vh; max-height: 35vh; aspect-ratio: 1; margin: auto; padding: 5px; background: rgba(0,0,0,0.2); border-radius: 10px; border: 1px solid var(--glass-border); }
+        .grid-pixel { background-color: rgba(255,255,255,0.03); width: 100%; height: 100%; border-radius: 3px; transition: background-color 0.3s, transform 0.2s; }
+        .grid-pixel.silhouette { background-color: rgba(255,255,255,0.12); }
+
+        /* БУСТЕРЫ */
+        #boosters-zone { position: absolute; right: 15px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 15px; z-index: 50; }
+        .booster-btn { width: 50px; height: 50px; border-radius: 50%; background: linear-gradient(135deg, #22c55e, #10b981); border: 2px solid rgba(255,255,255,0.3); font-size: 1.5rem; cursor: pointer; display: flex; justify-content: center; align-items: center; box-shadow: 0 4px 10px rgba(0,0,0,0.3); transition: transform 0.1s; color: white; }
+        .booster-btn:active { transform: scale(0.9); }
+        .booster-btn.active-peek { background: linear-gradient(135deg, #f59e0b, #d97706); animation: pulse 1s infinite alternate; }
+        @keyframes pulse { from { transform: scale(1); box-shadow: 0 0 5px #f59e0b; } to { transform: scale(1.1); box-shadow: 0 0 15px #f59e0b; } }
+
+        #action-area { height: 20%; display: flex; flex-direction: column; justify-content: space-evenly; padding: 10px; 
+                       background: var(--glass); backdrop-filter: blur(10px); border: 1px solid var(--glass-border); border-radius: 20px; margin: 0 10px; }
+        
+        #clients-zone { display: flex; justify-content: space-around; align-items: center; height: 50%; }
+        .client { display: flex; justify-content: center; align-items: center; padding: 8px; background: rgba(0,0,0,0.25); border-radius: 12px; min-width: 65px; min-height: 65px; border: 1px solid rgba(255,255,255,0.05); transition: transform 0.4s, opacity 0.4s; }
+        .client-shape { display: grid; gap: 2px; justify-content: center; align-content: center; }
+        
+        .pixel-base { width: 22px; height: 22px; border-radius: 4px; box-shadow: inset 0 2px 3px rgba(255,255,255,0.2), 0 2px 3px rgba(0,0,0,0.3); position: relative; }
+        .client-pixel { opacity: 0.25; transition: all 0.3s; }
+        .client-pixel.filled { opacity: 1; transform: scale(1.05); z-index: 2; border: 1px solid rgba(0,0,0,0.2); }
+
+        #storage-zone { display: flex; justify-content: center; gap: 8px; height: 40%; align-items: center; }
+        .storage-slot { width: 38px; height: 38px; background-color: rgba(0,0,0,0.4); border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); transition: all 0.2s; cursor: pointer; display: flex; justify-content: center; align-items: center; font-size: 1.2rem; }
+        .storage-slot.filled-slot { border-color: rgba(255,255,255,0.4); transform: scale(1.05); }
+        .storage-slot.locked { background: linear-gradient(135deg, #4a1c40, #2e0e26); color: #ef4444; border-color: #ef4444; }
+
+        /* Stacks Area */
+        #stacks-area { height: 30%; display: flex; justify-content: space-around; align-items: flex-start; padding: 20px 5px 0 5px; background: transparent; overflow: hidden; transition: transform 0.3s; }
+        .stack { width: 13%; display: flex; flex-direction: column; align-items: center; cursor: pointer; position: relative; transition: all 0.3s; }
+        .stack-pixel { width: 100%; aspect-ratio: 1; border-radius: 5px; margin-top: -18px; transition: transform 0.2s; position: relative; border: 1px solid rgba(0,0,0,0.5); box-shadow: 0 4px 5px rgba(0,0,0,0.3); }
+        
+        .stack-pixel:first-child { margin-top: 0; box-shadow: inset 0 2px 4px rgba(255,255,255,0.3), 0 4px 8px rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.3); z-index: 10; }
+        .stack-pixel.revealed { background-color: var(--true-color) !important; color: transparent; }
+        .stack-pixel.hidden { background-color: #374151 !important; color: transparent; box-shadow: inset 0 2px 3px rgba(255,255,255,0.05), 0 2px 4px rgba(0,0,0,0.3); }
+        .stack:active .stack-pixel:first-child { transform: translateY(4px); }
+
+        /* Анимация подсказки для стопок (во время бустера) */
+        .stack.highlight-stack { animation: pulseStack 1s infinite alternate; }
+        @keyframes pulseStack {
+            from { filter: drop-shadow(0 0 2px #f59e0b); transform: translateY(0); }
+            to { filter: drop-shadow(0 0 15px #f59e0b); transform: translateY(-8px); }
+        }
+
+        .flying-pixel { position: absolute; width: 25px; height: 25px; border-radius: 4px; box-shadow: 0 5px 10px rgba(0,0,0,0.3); z-index: 999; pointer-events: none; border: 1px solid rgba(255,255,255,0.3); }
+
+        /* МОДАЛКА */
+        #modal-overlay { display: none; position: absolute; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.8); z-index: 300; justify-content: center; align-items: center; backdrop-filter: blur(5px); opacity: 0; transition: opacity 0.3s;}
+        #win-modal { background: linear-gradient(135deg, #3b82f6, #8b5cf6); padding: 30px; border-radius: 25px; text-align: center; color: white; width: 80%; transform: scale(0.8); transition: transform 0.3s; box-shadow: 0 10px 30px rgba(0,0,0,0.5); border: 2px solid rgba(255,255,255,0.2); }
+        #win-modal h2 { font-size: 2.5rem; margin-bottom: 10px; }
+        #win-modal p { font-size: 1.2rem; margin-bottom: 20px; }
+        #modal-btn { padding: 12px 30px; border: none; border-radius: 50px; background: white; color: #8b5cf6; font-weight: 700; font-size: 1.2rem; cursor: pointer; box-shadow: 0 5px 15px rgba(0,0,0,0.2); transition: transform 0.1s; }
+        #modal-btn:active { transform: scale(0.95); }
+    </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <div id="menu-screen">
+        <h1>Pixel Sort</h1>
+        <div id="menu-stars">Звезды: <span id="total-stars">3</span> <span class="stars">★</span></div>
+        <div id="levels-container"></div>
+    </div>
+
+    <div id="game-screen">
+        <div id="hud">
+            <button class="btn-menu" onclick="showMenu()">🏠</button>
+            <div id="hud-level">Уровень 1</div>
+            <div style="cursor: pointer; display: flex; align-items: center; gap: 5px;" onclick="unlockStorage()">
+                <span id="hud-stars">3</span> <span class="stars">★</span> <span style="font-size: 0.8em; opacity: 0.7;">(Слот)</span>
+            </div>
+        </div>
+        
+        <div id="canvas-area">
+            <div id="pixel-grid"></div>
+            <div id="boosters-zone">
+                <button class="booster-btn" id="btn-peek" onclick="togglePeek()" title="Подсмотреть">👁️</button>
+                <button class="booster-btn" onclick="useShuffle()" title="Перемешать">🔀</button>
+            </div>
+        </div>
+        
+        <div id="action-area">
+            <div id="clients-zone"></div>
+            <div id="storage-zone"></div>
+        </div>
+        <div id="stacks-area"></div>
+    </div>
+
+    <div id="modal-overlay">
+        <div id="win-modal">
+            <h2>ПОБЕДА! 🎉</h2>
+            <p>Картинка готова!</p>
+            <div style="font-size: 1.5rem; margin-bottom: 20px; color: var(--accent);">+1 <span class="stars">★</span></div>
+            <button id="modal-btn" onclick="closeModal()">Продолжить</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const COLORS = ['transparent', '#ef4444', '#f97316', '#eab308', '#22c55e', '#0ea5e9', '#8b5cf6', '#ec4899'];
+    
+    // Новая база уровней со смещением сложности
+    const LEVELS = [
+        { id: 1, size: 7, name: "Сердечко", data: [0,1,1,0,1,1,0, 1,2,2,1,2,2,1, 1,2,3,2,3,2,1, 0,1,2,2,2,1,0, 0,0,1,2,1,0,0, 0,0,0,1,0,0,0, 0,0,0,0,0,0,0] },
+        { id: 2, size: 8, name: "Меч", data: [0,0,0,0,0,0,0,1, 0,0,0,0,0,0,1,0, 0,0,0,0,0,4,0,0, 0,0,0,0,4,0,0,0, 0,0,0,4,0,0,0,0, 0,3,4,0,0,0,0,0, 3,6,3,0,0,0,0,0, 6,3,0,0,0,0,0,0] },
+        { id: 3, size: 9, name: "Домик", data: [0,0,0,0,1,0,0,0,0, 0,0,0,1,1,1,0,0,0, 0,0,1,1,1,1,1,0,0, 0,1,1,1,1,1,1,1,0, 1,1,1,1,1,1,1,1,1, 0,0,2,2,2,2,2,0,0, 0,0,2,5,5,5,2,0,0, 0,0,2,4,5,4,2,0,0, 0,0,2,2,2,2,2,0,0] },
+        { id: 4, size: 10, name: "Уточка", data: [0,0,0,0,0,0,0,0,0,0, 0,0,0,0,3,3,3,0,0,0, 0,0,0,3,3,1,3,3,0,0, 0,0,2,2,3,3,3,3,0,0, 0,0,0,0,3,3,3,0,0,0, 0,0,3,3,3,3,3,3,3,0, 0,3,3,7,3,3,3,3,3,0, 0,3,3,3,3,3,3,3,0,0, 0,0,5,5,5,5,5,5,0,0, 0,0,0,5,5,5,5,0,0,0] },
+        { id: 5, size: 11, name: "Котик", data: [0,0,0,0,0,0,0,0,0,0,0, 0,6,0,0,0,0,0,0,0,6,0, 0,6,6,0,0,0,0,0,6,6,0, 0,6,6,6,6,6,6,6,6,6,0, 0,6,4,6,6,6,6,6,4,6,0, 0,6,6,6,1,1,1,6,6,6,0, 0,0,6,6,6,6,6,6,6,0,0, 0,0,6,6,6,6,6,6,6,0,0, 0,6,6,0,6,6,6,0,6,6,0, 0,6,6,0,6,6,6,0,6,6,0, 0,0,0,0,0,0,0,0,0,0,0] },
+        { id: 6, size: 12, name: "Ракета", data: [0,0,0,0,0,1,1,0,0,0,0,0, 0,0,0,0,1,1,1,1,0,0,0,0, 0,0,0,0,1,2,2,1,0,0,0,0, 0,0,0,0,2,2,2,2,0,0,0,0, 0,0,0,0,2,5,5,2,0,0,0,0, 0,0,0,0,2,5,5,2,0,0,0,0, 0,0,0,4,2,2,2,2,4,0,0,0, 0,0,4,4,2,2,2,2,4,4,0,0, 0,4,4,0,6,6,6,6,0,4,4,0, 0,4,0,0,6,3,3,6,0,0,4,0, 0,0,0,0,0,3,3,0,0,0,0,0, 0,0,0,0,0,3,0,3,0,0,0,0] },
+        { id: 7, size: 13, name: "Цветок", data: [0,0,0,0,0,1,1,1,0,0,0,0,0, 0,0,0,0,1,7,7,7,1,0,0,0,0, 0,0,0,1,7,7,7,7,7,1,0,0,0, 0,0,1,7,7,3,3,3,7,7,1,0,0, 0,0,1,7,3,3,2,3,3,7,1,0,0, 0,0,1,7,3,2,2,2,3,7,1,0,0, 0,0,0,1,7,3,2,3,7,1,0,0,0, 0,0,0,0,1,7,3,7,1,0,0,0,0, 0,0,0,0,0,1,1,1,0,0,0,0,0, 0,0,6,6,0,0,4,0,0,6,6,0,0, 0,6,6,6,6,0,4,0,6,6,6,6,0, 0,0,6,6,0,0,4,0,0,6,6,0,0, 0,0,0,0,0,0,4,0,0,0,0,0,0] },
+        { id: 8, size: 14, name: "Алмаз", data: [0,0,0,0,0,0,5,5,0,0,0,0,0,0, 0,0,0,0,0,5,5,5,5,0,0,0,0,0, 0,0,0,0,5,5,4,4,5,5,0,0,0,0, 0,0,0,5,5,4,4,4,4,5,5,0,0,0, 0,0,5,5,4,4,3,3,4,4,5,5,0,0, 0,5,5,4,4,3,3,3,3,4,4,5,5,0, 5,5,4,4,3,3,3,3,3,3,4,4,5,5, 5,4,4,3,3,3,3,3,3,3,3,4,4,5, 0,5,4,4,3,3,3,3,3,3,4,4,5,0, 0,0,5,4,4,3,3,3,3,4,4,5,0,0, 0,0,0,5,4,4,3,3,4,4,5,0,0,0, 0,0,0,0,5,4,4,4,4,5,0,0,0,0, 0,0,0,0,0,5,4,4,5,0,0,0,0,0, 0,0,0,0,0,0,5,5,0,0,0,0,0,0] },
+        { id: 9, size: 15, name: "Замок", data: [0,0,1,0,0,0,0,0,0,0,0,0,1,0,0, 0,1,1,1,0,0,0,1,0,0,0,1,1,1,0, 0,0,6,0,0,0,1,1,1,0,0,0,6,0,0, 0,0,6,0,0,0,0,6,0,0,0,0,6,0,0, 0,6,6,6,0,0,6,6,6,0,0,6,6,6,0, 0,6,2,6,0,0,6,3,6,0,0,6,2,6,0, 6,6,6,6,6,6,6,6,6,6,6,6,6,6,6, 6,4,4,4,6,6,5,5,5,6,6,4,4,4,6, 6,6,6,6,6,6,5,7,5,6,6,6,6,6,6, 6,6,2,6,6,6,5,7,5,6,6,6,2,6,6, 6,6,6,6,6,6,5,7,5,6,6,6,6,6,6, 6,6,6,6,6,6,5,7,5,6,6,6,6,6,6, 6,6,6,6,6,6,5,7,5,6,6,6,6,6,6, 4,4,4,4,4,4,4,4,4,4,4,4,4,4,4, 4,4,4,4,4,4,4,4,4,4,4,4,4,4,4] },
+        { id: 10, size: 16, name: "Черепок", data: [0,0,0,0,0,6,6,6,6,6,6,0,0,0,0,0, 0,0,0,0,6,6,7,7,7,7,6,6,0,0,0,0, 0,0,0,6,6,7,7,7,7,7,7,6,6,0,0,0, 0,0,6,6,7,7,7,7,7,7,7,7,6,6,0,0, 0,0,6,7,7,7,7,7,7,7,7,7,7,6,0,0, 0,6,6,7,7,7,7,7,7,7,7,7,7,6,6,0, 0,6,7,7,6,6,7,7,7,7,6,6,7,7,6,0, 0,6,7,6,6,6,6,7,7,6,6,6,6,7,6,0, 0,6,7,6,1,1,6,7,7,6,1,1,6,7,6,0, 0,6,7,7,6,6,7,7,7,7,6,6,7,7,6,0, 0,0,6,7,7,7,7,6,6,7,7,7,7,6,0,0, 0,0,6,6,7,7,7,7,7,7,7,7,6,6,0,0, 0,0,0,6,6,7,6,7,6,7,6,7,6,0,0,0, 0,0,0,0,6,7,6,7,6,7,6,7,6,0,0,0, 0,0,0,0,6,6,6,6,6,6,6,6,6,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] }
+    ];
+
+    let stars = 3;
+    let unlockedLevels = 10;
+    
+    let maxStorage = 5;
+    let storageData = [];
+    let uncoloredIndices = [];
+    let activeClients = [];
+    let stacksData = [[],[],[],[],[],[],[]];
+    let currentLevelData = null;
+
+    let isPeekActive = false;
+    let peekedStacks = new Set(); 
+
+    function renderMenu() {
+        document.getElementById('menu-screen').style.display = 'flex';
+        document.getElementById('game-screen').style.display = 'none';
+        document.getElementById('total-stars').innerText = stars;
+        
+        const container = document.getElementById('levels-container');
+        container.innerHTML = '';
+        
+        LEVELS.forEach(level => {
+            const btn = document.createElement('button');
+            const isUnlocked = level.id <= unlockedLevels;
+            btn.className = `level-btn ${isUnlocked ? '' : 'locked'}`;
+            btn.innerHTML = `<div style="font-size: 0.9em; opacity: 0.8;">УРОВЕНЬ ${level.id}</div><div style="font-size: 1.3em;">${level.name}</div><div style="font-size: 0.9em; opacity: 0.8;">${level.size}x${level.size}</div> ${isUnlocked ? '' : '🔒'}`;
+            if (isUnlocked) btn.onclick = () => startGame(level.id);
+            container.appendChild(btn);
+        });
+    }
+    function showMenu() { renderMenu(); }
+
+    function startGame(levelId) {
+        document.getElementById('menu-screen').style.display = 'none';
+        document.getElementById('game-screen').style.display = 'flex';
+        currentLevelData = LEVELS.find(l => l.id === levelId);
+        document.getElementById('hud-level').innerText = `Уровень ${currentLevelData.id}`;
+        document.getElementById('hud-stars').innerText = stars;
+        
+        maxStorage = 5; storageData = []; activeClients = []; stacksData = [[],[],[],[],[],[],[]]; uncoloredIndices = [];
+        isPeekActive = false; peekedStacks.clear();
+        document.getElementById('btn-peek').classList.remove('active-peek');
+        
+        currentLevelData.data.forEach((color, i) => { if (color !== 0) uncoloredIndices.push(i); });
+        initGrid(); generateStacks(); renderStorage(); spawnClients();
+    }
+
+    function initGrid() {
+        const gridEl = document.getElementById('pixel-grid');
+        gridEl.innerHTML = '';
+        gridEl.style.gridTemplateColumns = `repeat(${currentLevelData.size}, 1fr)`;
+        currentLevelData.data.forEach((colorIdx, i) => {
+            const p = document.createElement('div');
+            p.className = 'grid-pixel'; p.id = `grid-pixel-${i}`;
+            if (colorIdx !== 0) p.classList.add('silhouette'); else p.style.opacity = '0';
+            gridEl.appendChild(p);
+        });
+    }
+
+    function generateStacks() {
+        let allPixels = [...currentLevelData.data.filter(c => c !== 0)];
+        allPixels.sort(() => Math.random() - 0.5);
+        allPixels.forEach((colorIdx, i) => stacksData[i % 7].push(colorIdx));
+        renderStacks();
+    }
+
+    // === БУСТЕРЫ ===
+    function togglePeek() {
+        isPeekActive = !isPeekActive;
+        const btn = document.getElementById('btn-peek');
+        if (isPeekActive) {
+            btn.classList.add('active-peek');
+        } else {
+            btn.classList.remove('active-peek');
+        }
+        renderStacks(); // Вызовет перерисовку с классом подсветки
+    }
+
+    function useShuffle() {
+        let allRemaining = [];
+        stacksData.forEach(stack => { allRemaining = allRemaining.concat(stack); });
+        allRemaining.sort(() => Math.random() - 0.5);
+        stacksData = [[],[],[],[],[],[],[]];
+        allRemaining.forEach((colorIdx, i) => stacksData[i % 7].push(colorIdx));
+        
+        const area = document.getElementById('stacks-area');
+        area.style.transform = 'scale(0.95) translateY(10px)';
+        setTimeout(() => { area.style.transform = 'scale(1) translateY(0)'; renderStacks(); }, 200);
+    }
+
+    function spawnClients() {
+        while (activeClients.length < 3 && uncoloredIndices.length > 0) {
+            let activeColors = activeClients.map(c => c.colorIdx);
+            uncoloredIndices.sort((a, b) => a - b); 
+            let startIndex = uncoloredIndices.find(idx => !activeColors.includes(currentLevelData.data[idx]));
+            if (startIndex === undefined) break; 
+            
+            let targetColor = currentLevelData.data[startIndex];
+            let cols = currentLevelData.size; let rows = currentLevelData.data.length / cols;
+            let shapeIndices = []; let queue = [startIndex]; let visited = new Set([startIndex]);
+            
+            while (queue.length > 0 && shapeIndices.length < 4) {
+                let curr = queue.shift(); shapeIndices.push(curr);
+                let x = curr % cols; let y = Math.floor(curr / cols);
+                const neighbors = [{ nx: x, ny: y - 1, idx: curr - cols }, { nx: x + 1, ny: y, idx: curr + 1 }, { nx: x, ny: y + 1, idx: curr + cols }, { nx: x - 1, ny: y, idx: curr - 1 }];
+                
+                for (let n of neighbors) {
+                    if (n.nx >= 0 && n.nx < cols && n.ny >= 0 && n.ny < rows) {
+                        if (uncoloredIndices.includes(n.idx) && currentLevelData.data[n.idx] === targetColor && !visited.has(n.idx)) { 
+                            
+                            // ПРОВЕРКА НА ВЕРТИКАЛЬНУЮ ДЛИНУ (Максимум высота 3 пикселя)
+                            let currentYs = Array.from(visited).map(i => Math.floor(i / cols));
+                            let newMinY = Math.min(...currentYs, n.ny);
+                            let newMaxY = Math.max(...currentYs, n.ny);
+                            
+                            if (newMaxY - newMinY >= 3) {
+                                continue; // Пропускаем пиксель, чтобы избежать высоких вертикальных линий
+                            }
+
+                            visited.add(n.idx); queue.push(n.idx); 
+                        }
+                    }
+                }
+            }
+            uncoloredIndices = uncoloredIndices.filter(idx => !shapeIndices.includes(idx));
+            let coords = shapeIndices.map(idx => ({ x: idx % cols, y: Math.floor(idx / cols), originIdx: idx }));
+            let minX = Math.min(...coords.map(c => c.x)); let minY = Math.min(...coords.map(c => c.y));
+            let normalizedCoords = coords.map(c => ({ x: c.x - minX, y: c.y - minY, originIdx: c.originIdx }));
+            activeClients.push({ id: Math.random().toString(36).substr(2, 9), colorIdx: targetColor, total: shapeIndices.length, filled: 0, indices: shapeIndices, shapeCoords: normalizedCoords });
+        }
+        renderClients();
+    }
+
+    function renderStorage() {
+        const zone = document.getElementById('storage-zone'); zone.innerHTML = '';
+        for (let i = 0; i < maxStorage; i++) {
+            const slot = document.createElement('div'); slot.className = 'storage-slot'; slot.id = `storage-slot-${i}`;
+            if (storageData[i]) { slot.classList.add('filled-slot'); slot.style.backgroundColor = COLORS[storageData[i]]; slot.style.color = COLORS[storageData[i]]; slot.onclick = () => handleStorageClick(i); }
+            zone.appendChild(slot);
+        }
+        if (maxStorage === 5) {
+            const lock = document.createElement('div'); lock.className = 'storage-slot locked'; lock.innerText = '🔒'; lock.onclick = unlockStorage; zone.appendChild(lock);
+        }
+    }
+
+    function renderClients() {
+        const zone = document.getElementById('clients-zone'); zone.innerHTML = '';
+        activeClients.forEach(client => {
+            const el = document.createElement('div'); el.className = 'client'; el.id = `client-${client.id}`;
+            const shapeGrid = document.createElement('div'); shapeGrid.className = 'client-shape';
+            let maxX = Math.max(...client.shapeCoords.map(c => c.x)); let maxY = Math.max(...client.shapeCoords.map(c => c.y));
+            shapeGrid.style.gridTemplateColumns = `repeat(${maxX + 1}, 22px)`; shapeGrid.style.gridTemplateRows = `repeat(${maxY + 1}, 22px)`;
+            client.shapeCoords.forEach((coord, i) => {
+                const p = document.createElement('div'); p.className = 'client-pixel pixel-base'; p.id = `client-pixel-${client.id}-${i}`; p.style.backgroundColor = COLORS[client.colorIdx]; p.style.gridColumn = coord.x + 1; p.style.gridRow = coord.y + 1;
+                shapeGrid.appendChild(p);
+            });
+            el.appendChild(shapeGrid); zone.appendChild(el);
+        });
+    }
+
+    function renderStacks() {
+        const area = document.getElementById('stacks-area'); area.innerHTML = '';
+        stacksData.forEach((stack, index) => {
+            const el = document.createElement('div'); el.className = 'stack'; el.id = `stack-${index}`; 
+            
+            // Если включен бустер "Подсмотреть", вешаем анимацию подсветки на все стопки
+            if (isPeekActive && stack.length > 0) {
+                el.classList.add('highlight-stack');
+            }
+
+            el.onclick = () => handleStackClick(index);
+            
+            const reversedStack = [...stack].reverse();
+            reversedStack.forEach((colorIdx, i) => {
+                const p = document.createElement('div'); p.className = 'stack-pixel'; p.style.zIndex = reversedStack.length - i;
+                
+                if (i === 0) { 
+                    p.style.backgroundColor = COLORS[colorIdx]; p.style.color = COLORS[colorIdx]; 
+                } else if (peekedStacks.has(index)) {
+                    p.style.setProperty('--true-color', COLORS[colorIdx]);
+                    p.classList.add('revealed');
+                } else { 
+                    p.classList.add('hidden'); 
+                }
+                el.appendChild(p);
+            });
+            area.appendChild(el);
+        });
+    }
+
+    function handleStorageClick(storageIndex) {
+        if (isPeekActive) return; 
+        const colorIdx = storageData[storageIndex];
+        const targetClient = activeClients.find(c => c.colorIdx === colorIdx && c.filled < c.total);
+        if (targetClient) {
+            const slotDOM = document.getElementById(`storage-slot-${storageIndex}`); const startRect = slotDOM.getBoundingClientRect();
+            storageData.splice(storageIndex, 1); renderStorage();
+            targetClient.filled++;
+            const targetPixelDOM = document.getElementById(`client-pixel-${targetClient.id}-${targetClient.filled - 1}`);
+            animateFlightFromCoords(startRect, targetPixelDOM, COLORS[colorIdx], () => { targetPixelDOM.classList.add('filled'); checkClientComplete(targetClient); });
+        } else {
+            const slot = document.getElementById(`storage-slot-${storageIndex}`);
+            slot.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(0)' }], { duration: 200 });
+        }
+    }
+
+    function handleStackClick(stackIndex) {
+        if (isPeekActive) {
+            peekedStacks.add(stackIndex);
+            togglePeek(); // Отключает бустер и снимает подсветку
+            renderStacks(); 
+            return;
+        }
+
+        const stack = stacksData[stackIndex]; if (stack.length === 0) return;
+        const stackEl = document.getElementById(`stack-${stackIndex}`); const pixelDOM = stackEl.firstElementChild; const startRect = pixelDOM.getBoundingClientRect();
+        const colorIdx = stack.pop();
+        const targetClient = activeClients.find(c => c.colorIdx === colorIdx && c.filled < c.total);
+        
+        renderStacks();
+        
+        if (targetClient) {
+            targetClient.filled++;
+            const targetPixelDOM = document.getElementById(`client-pixel-${targetClient.id}-${targetClient.filled - 1}`);
+            animateFlightFromCoords(startRect, targetPixelDOM, COLORS[colorIdx], () => { targetPixelDOM.classList.add('filled'); checkClientComplete(targetClient); });
+        } else {
+            if (storageData.length >= maxStorage) {
+                alert("Хранилище переполнено! Попробуйте еще раз."); showMenu(); return;
+            }
+            storageData.push(colorIdx); renderStorage();
+            const slotDOM = document.getElementById(`storage-slot-${storageData.length - 1}`);
+            animateFlightFromCoords(startRect, slotDOM, COLORS[colorIdx]);
+        }
+    }
+
+    function checkClientComplete(client) {
+        if (client.filled === client.total) {
+            const clientEl = document.getElementById(`client-${client.id}`);
+            setTimeout(() => {
+                clientEl.style.transform = 'scale(0.8) translateY(-20px)'; clientEl.style.opacity = '0';
+                setTimeout(() => {
+                    client.indices.forEach(gridIndex => {
+                        const gridPixel = document.getElementById(`grid-pixel-${gridIndex}`);
+                        gridPixel.style.backgroundColor = COLORS[client.colorIdx];
+                        gridPixel.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.2)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'ease-out' });
+                    });
+                    activeClients = activeClients.filter(c => c.id !== client.id); spawnClients(); checkWin();
+                }, 300);
+            }, 200);
+        }
+    }
+
+    function checkWin() {
+        if (uncoloredIndices.length === 0 && activeClients.length === 0) {
+            stars++; unlockedLevels = Math.max(unlockedLevels, currentLevelData.id + 1);
+            setTimeout(showModal, 600);
+        }
+    }
+    
+    function showModal() {
+        const overlay = document.getElementById('modal-overlay');
+        const modal = document.getElementById('win-modal');
+        overlay.style.display = 'flex';
+        setTimeout(() => { overlay.style.opacity = '1'; modal.style.transform = 'scale(1)'; }, 10);
+    }
+    function closeModal() {
+        const overlay = document.getElementById('modal-overlay');
+        const modal = document.getElementById('win-modal');
+        overlay.style.opacity = '0'; modal.style.transform = 'scale(0.8)';
+        setTimeout(() => { overlay.style.display = 'none'; showMenu(); }, 300);
+    }
+
+    function unlockStorage() {
+        if (maxStorage === 6) return;
+        if (stars >= 1) { stars--; maxStorage = 6; document.getElementById('hud-stars').innerText = stars; renderStorage(); } 
+        else {
+             const hudStars = document.getElementById('hud-stars');
+             hudStars.animate([{ color: 'white' }, { color: 'red' }, { color: 'white' }], { duration: 300 });
+        }
+    }
+
+    function animateFlightFromCoords(startRect, endEl, color, onComplete) {
+        const endRect = endEl.getBoundingClientRect();
+        const flyingEl = document.createElement('div'); flyingEl.className = 'flying-pixel'; flyingEl.style.backgroundColor = color;
+        flyingEl.style.left = startRect.left + 'px'; flyingEl.style.top = startRect.top + 'px';
+        document.body.appendChild(flyingEl);
+        const deltaX = endRect.left - startRect.left; const deltaY = endRect.top - startRect.top;
+        const anim = flyingEl.animate([ { transform: 'translate(0, 0) scale(1) rotate(0deg)' }, { transform: `translate(${deltaX / 2}px, ${deltaY - 80}px) scale(1.2) rotate(45deg)` }, { transform: `translate(${deltaX}px, ${deltaY}px) scale(1) rotate(0deg)` } ], { duration: 400, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' });
+        anim.onfinish = () => { document.body.removeChild(flyingEl); if(onComplete) onComplete(); };
+    }
+
+    renderMenu();
+</script>
+</body>
+</html>
